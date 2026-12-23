@@ -6,7 +6,7 @@ Follow GUIDE.md:
 
 Tests in tests/test_tokenizer.py go green when it's done.
 """
-
+import re
 
 def tokenize(text):
     """Graham's 2002 rules:
@@ -17,4 +17,8 @@ def tokenize(text):
       - drop tokens that are all digits;
       - delete HTML comments <!-- ... --> (even multi-line) without letting them separate anything.
     Returns the tokens in order, repeats included."""
-    raise NotImplementedError("Stage 1")
+    textlow = text.lower()
+    nocomment = re.sub(r"<!--.*?-->", "", textlow, flags=re.DOTALL)
+    matches = re.findall(r"[a-z0-9'$-]+", nocomment)
+    digitless = [d for d in matches if not bool(re.fullmatch(r"\d+", d))]
+    return digitless

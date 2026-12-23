@@ -26,6 +26,8 @@ estimated, and how the 15 "most interesting" tokens are combined. Save the follo
   - Var(aX) = a²·Var X (beat 5)
   - the √n law (beat 9)
   - binomial mean and variance (beat 10)
+  - how precise an estimated rate is: E[F] = q, SD(F) = √(q(1 − q)/n), and about 1/√(nq)
+    of the rate for a rare event (beat 14)
 - **Module 1, beat 12:** the birthday problem's 1 − x ≈ e⁻ˣ.
 - **Calculus, Module 1:** the log laws.
 
@@ -36,11 +38,16 @@ few counts are unreliable (Stage 3). Second, the independence assumption is *wro
 words, and you'll see exactly how that shows up (Stage 6).
 
 **How the stages are graded (read once):**
-- `spamfilter/tokenizer.py`, `spamfilter/bayes.py` and `spamfilter/metrics.py` are **stubs
-  you fill in**, checked by `pytest`. The suite starts all-red; turn it green stage by stage.
-- `evaluate.py` is **also a stub, but no test runs it.** It's the capstone demo you write in
-  Stages 5–6, then run yourself with `python evaluate.py`.
-- `data.py` and everything in `tests/` are **already written**. You never edit them.
+- **You write the filter itself:** `spamfilter/tokenizer.py` and `spamfilter/bayes.py` are
+  stubs you fill in, checked by `pytest`. The suite starts all-red; turn it green stage by
+  stage.
+- **Everything around it is provided**, so no time goes on plumbing:
+  - `data.py`: download, parsing and the train/test split;
+  - `spamfilter/metrics.py`: the error rates and their error bars;
+  - `evaluate.py`: the report card, the plots and the Stage 6 experiments;
+  - `tests/`.
+
+  You read and run these; you never write them.
 
 **How to work each stage:** do the **try it first** problems, then read the **concept**,
 attempt **your task**, expand the collapsible **reference implementation** to check
@@ -105,7 +112,8 @@ a token. Graham's 2002 rules:
 1. Lowercase everything.
 2. **Letters, digits, dashes, apostrophes and dollar signs** are token characters. Every
    other character separates tokens.
-3. **Drop tokens that are all digits**: phone numbers, dates and counters are noise.
+3. **Drop tokens that are all digits**: phone numbers, dates and counters rarely repeat from
+   one message to the next, so they teach the filter nothing.
 4. **Delete HTML comments `<!-- … -->` without letting them separate anything.** Spammers
    wrote `fr<!-- x -->ee` so that a filter splitting at `<` would see `fr` and `ee`. Delete
    the comment first and the word comes back whole: `free`.
@@ -176,19 +184,44 @@ there?
 - `bad[w]`: how many times token `w` occurs across all spam (`good[w]`: across all ham);
 - `nbad`, `ngood`: how many spam and ham **messages** there are.
 
-Graham counts *occurrences* (every repeat counts) but divides by *messages*. So
-`bad[w] / nbad` is "occurrences of `w` per spam message." When no message uses `w` twice,
-that's exactly **the fraction of spam messages containing `w`**. That fraction is the
-estimate of **P(w | spam)**, the probability that a spam message contains `w`. When messages
-do repeat the word, the ratio runs high, and can even pass 1. Stage 3 caps it at 1.
+**What should the ratio estimate?** The evidence a message gives is whether it *contains*
+`w`: Stage 4 scores each distinct token once. So the probability Bayes needs is
+**P(w | spam)**, the chance that a spam message contains `w`. Its natural estimate is the
+**fraction of spam messages containing `w`**.
 
-**Why a fraction estimates a probability** (Module 3). Suppose each spam contains `w`
-independently with probability q. Then the number of spams containing it, K, is
-Binomial(nbad, q), so E[K] = nbad·q and Var K = nbad·q(1 − q) (beat 10). The measured
-fraction K/nbad therefore has:
-- mean q, since E[aX] = a·E[X] (Module 3, beat 4), so it is centred on the true value;
-- variance q(1 − q)/nbad, since dividing by nbad divides the variance by nbad² (beat 5);
-- SD √(q(1 − q)/nbad), which shrinks like 1/√nbad (beat 9).
+Graham's ratio is not quite that. He counts *occurrences* (every repeat counts) but divides
+by *messages*, so `bad[w] / nbad` is "occurrences of `w` per spam message." The two agree
+when no message uses `w` twice. Otherwise Graham's ratio runs high: a spam that says "free"
+three times adds 3 to the count, but it is still one message containing "free." The ratio
+can even pass 1, which is why Stage 3 caps it at 1.
+
+**Why a fraction estimates a probability** (Module 3, beat 14). Suppose each spam contains
+`w` independently with probability q. The fraction F of the nbad training spams that contain
+it is the average of nbad indicators (1 if that spam contains `w`, 0 if not), so:
+- E[F] = q for every nbad: F is centred on the true value;
+- SD(F) = √(q(1 − q)/nbad). This is the estimate's **typical error**: how far F typically
+  lands from q across the training sets you could have drawn. It measures distance from q
+  only because E[F] = q;
+- for a rare word, SD(F)/q ≈ 1/√(nbad·q): one over the root of the *expected* number of
+  spams containing it.
+
+For example, "free" in a quarter of spam (q = 0.25) with nbad = 1,358 gives
+SD = √(0.25 · 0.75 / 1358) ≈ 0.012, so the measured fraction typically lands within about
+0.012 of 0.25. All of this needs the estimate to be centred on q, and the next paragraph
+shows Graham's ratio isn't.
+
+**What Graham's ratio estimates instead.** Let Cⱼ be the number of times `w` occurs in spam
+j, so b = C₁ + ⋯ + Cₙ. By linearity (Module 3, beat 6), E[b/nbad] = E[C], the mean number
+of occurrences per spam. Every spam that contains `w` has at least one occurrence, so
+Cⱼ ≥ Iⱼ (the indicator that spam j contains `w`), and E[C] ≥ E[I] = q. So Graham's ratio
+estimates something at least as large as P(w | spam), and equal to it only when nobody
+repeats the word.
+
+How much that matters here: on this corpus, 105 tokens occur more than once per spam on
+average. The HTML tag `font` appears about 23 times per spam and 2.7 times per ham. Both
+ratios are capped at 1, so its probability comes out 0.5, no evidence at all. Yet 52% of
+spam contains it against 5% of ham, which by message counts gives p ≈ 0.85. Stretch goal 2
+measures what this does to the whole filter.
 
 Stage 3 uses that SD to decide when a count is too small to trust.
 
@@ -231,44 +264,55 @@ pytest -q tests/test_counts.py
 of legitimate mail. Bayes gave P(spam | free) = 0.4 × 0.25 / 0.112 ≈ 0.89.
 
 1. Redo it with spam and ham **equally likely**: P(spam) = P(ham) = ½.
-2. Do the ½'s matter in the end? Write P(spam | free) using only P(free | spam) and
+2. Where did the ½'s go? Write your answer to 1 using only P(free | spam) and
    P(free | ham).
+3. Back to 40% spam: can you drop P(spam) and P(ham) there too?
 
 <details><summary>Answers</summary>
 
 1. P(free) = ½·0.25 + ½·0.02 = 0.135 (total probability, beat 4), so
-   P(spam | free) = ½·0.25 / 0.135 = 0.25 / 0.27 ≈ **0.926**.
-2. No. The ½ multiplies every term, top and bottom, so it cancels:
-   P(spam | free) = 0.25 / (0.25 + 0.02).
+   P(spam | free) = ½·0.25 / 0.135 = 0.125 / 0.135 ≈ **0.926**.
+2. Both priors are the same number, ½, so ½ is a common factor of the top and of both
+   terms on the bottom, and it cancels: P(spam | free) = 0.25 / (0.25 + 0.02).
+3. **No.** Divide top and bottom by P(spam) = 0.4:
+   0.4·0.25 / (0.4·0.25 + 0.6·0.02) = 0.25 / (0.25 + (0.6/0.4)·0.02) = 0.25 / 0.28 ≈ 0.89,
+   not 0.926. The prior survives as the ratio P(ham)/P(spam) = 1.5, the inverse of the prior
+   odds (beat 7). It disappears only when that ratio is 1, that is, when the priors are equal.
 
 </details>
 
-**Concept — the formula is Bayes with equal priors.** For any token `w`:
+**Concept — Graham's token formula is Bayes with equal priors.** For any token `w`:
 
 ```
                      P(w | spam) · P(spam)                         (Bayes, beat 5, with
 P(spam | w) = ───────────────────────────────────────────           total probability in
               P(w | spam) · P(spam) + P(w | ham) · P(ham)            the denominator, beat 4)
 
-with P(spam) = P(ham) = ½, the ½'s cancel:
+only when P(spam) = P(ham) (both ½) do the priors cancel, as in Try it first, 2–3:
 
                     P(w | spam)                      rb
 P(spam | w) = ─────────────────────────  ≈  ──────────────    rb = bad[w]/nbad,  rg = good[w]/ngood
               P(w | spam) + P(w | ham)          rb + rg
 ```
 
-**Why equal priors?** The spam share of Graham's mail swung so much from day to day that
-it "seemed worthless as a predictor" (*Better Bayesian Filtering*, footnote 1). So he
-dropped it, and the filter reports what the *evidence alone* says. Notice what that makes
-`p` in Module 2's language. With prior odds 1, posterior odds = LR (beat 7), so `p` is the
-likelihood ratio written as a probability:
+**Why equal priors?** Setting P(spam) = P(ham) = ½ is Graham's *choice*, not a law, and
+it changes the numbers (0.926 instead of 0.89 above). The spam share of his mail swung so
+much from day to day that it "seemed worthless as a predictor" (*Better Bayesian
+Filtering*, footnote 1). So he set the prior to 50/50, and the filter reports what the
+*evidence alone* says. The base rate comes back in Stage 5, when you ask what share of
+flagged mail really is spam.
+
+Notice what the 50/50 prior makes `p` in Module 2's language. Posterior odds = prior odds ×
+LR (beat 7), and with prior odds ½ : ½ = 1, posterior odds = LR exactly. So the LR *is* the
+posterior odds, and `p` is that same number moved from the odds scale to the probability
+scale (with any other prior it wouldn't be):
 
 ```
 p = LR / (1 + LR)     and back:     LR = p / (1 − p)          (beat 7, Step 1: P = O/(1+O))
 check with "free":  LR = 0.25 / 0.02 = 12.5,   p = 12.5 / 13.5 = 0.926,   0.926 / 0.074 = 12.5 ✓
 ```
 
-Stage 4 is built on that last line.
+Stage 4 is built on LR = p/(1 − p).
 
 **Concept — Graham's five departures from plain Bayes.** Each one buys safety against a
 specific failure.
@@ -283,13 +327,15 @@ specific failure.
    ```
    and rb/rg is the token's likelihood ratio without the doubling. Stage 6 shows this is the
    filter's real control knob.
-2. **Skip rare tokens: if `g + b < 5`, no probability.** How noisy is a count? With k
-   expected sightings (k = n·q), Stage 2's SD as a fraction of the true rate is
+2. **Skip rare tokens: if `g + b < 5`, no probability.** How far off is the estimate for
+   a rare word? Module 3, beat 14: relative to the rate itself, the typical error is
    ```
-   SD / q = √(q(1 − q)/n) / q = √((1 − q)/(n·q)) ≈ 1/√k        (q small, so 1 − q ≈ 1)
+   SD / q = √((1 − q)/(n·q)) ≈ 1/√k        k = n·q, the expected number of sightings
    ```
-   One sighting (k = 1): the noise is 100% of the estimate. Five sightings: 1/√5 ≈ 45%.
-   Yet the formula would give a word seen once in spam p = 0.99. Graham's cutoff of 5 (he
+   Take a word that turns up in about 1 of the 1,358 training spams, so k ≈ 1: the
+   estimate is typically off by 100% of its own value, and the same word could just as
+   easily have shown up 0 or 2 times. Five sightings: 1/√5 ≈ 45%. Yet the formula would give a word seen
+   once in spam p = 0.99. Graham's cutoff of 5 (he
    gives no reason for 5) treats anything rarer as unknown instead. Since `g` is
    doubled, a ham word qualifies after 3 sightings and a spam word only after 5. That's the
    same bias again.
@@ -505,11 +551,13 @@ Report the catch rate and the false-positive rate separately. A single "accuracy
 would let a lost real email be bought back by one more caught spam, and Graham's whole
 design says those aren't worth the same.
 
-**Concept — how sure is a rate?** The test set is finite, so every rate has noise.
+**Concept — how sure is a rate?** A rate measured on the test set is itself an estimate:
+on a different 538 spams it would come out a little different. Its SD, the typical error
+from Stage 2, says by how much.
 
-*A measured rate.* The number of spams caught, tp, is Binomial(n, c) if each of n spams is
-caught independently with probability c. Its variance is n·c(1 − c) (Module 3, beat 10). The
-rate tp/n therefore has variance c(1 − c)/n (beat 5), so its **SD is √(c(1 − c)/n)**. With
+*A measured rate.* If each of n test spams is caught independently with probability c, the
+catch rate tp/n is an estimated rate like Stage 2's F, so its **SD is √(c(1 − c)/n)**
+(Module 3, beat 14). You don't know c, so plug in the measured rate, as beat 14 does. With
 c ≈ 0.86 on n ≈ 540 test spams that's about **±1.5 points**.
 
 How far off can a measurement land? Module 6 will prove Chebyshev's inequality: a quantity
@@ -536,13 +584,9 @@ Filtering*, footnote 4) allows a true rate up to about 0.075%. On
 this test set's roughly 1,300 ham, it's about 0.23%. (Module 14 will call this a 95% upper
 confidence bound.)
 
-**Your task.** Implement the `SpamFilter` methods in `bayes.py`, and `confusion`, `rates`,
-`rate_sd`, `zero_error_bound` in `metrics.py`. Then write `evaluate.py`'s `main()`:
-1. load the split;
-2. fit on the training mail;
-3. print the confusion counts, the catch rate ± its SD, the false-positive rate, and (if
-   there are no false positives) the zero-error bound;
-4. print `explain()` for one missed spam.
+**Your task.** Implement the `SpamFilter` methods in `bayes.py`. The grading formulas above
+are already in `spamfilter/metrics.py` (a line or two each; skim it to see them as code),
+and `evaluate.py` prints the report card.
 
 <details>
 <summary>Reference implementation — try the task first, then expand</summary>
@@ -571,33 +615,6 @@ class SpamFilter:
         return self.score(text) > self.threshold
 ```
 
-```python
-import math
-
-def confusion(labels, predictions):
-    tp = fp = tn = fn = 0
-    for y, yhat in zip(labels, predictions):
-        if yhat and y:       tp += 1
-        elif yhat and not y: fp += 1
-        elif not yhat and not y: tn += 1
-        else:                fn += 1
-    return {"tp": tp, "fp": fp, "tn": tn, "fn": fn}
-
-def rates(cm):
-    spam, ham, flagged = cm["tp"] + cm["fn"], cm["fp"] + cm["tn"], cm["tp"] + cm["fp"]
-    return {"catch_rate": cm["tp"] / spam if spam else float("nan"),
-            "fp_rate":    cm["fp"] / ham if ham else float("nan"),
-            "precision":  cm["tp"] / flagged if flagged else float("nan")}
-
-def rate_sd(p, n):
-    return math.sqrt(p * (1 - p) / n)
-
-def zero_error_bound(n, alpha=0.05):
-    return 1 - alpha ** (1 / n)
-```
-
-`evaluate.py`'s `main()` is in `SOLUTION/evaluate.py` (`stage5`).
-
 </details>
 
 **Checkpoint.**
@@ -605,7 +622,7 @@ def zero_error_bound(n, alpha=0.05):
 ```bash
 pytest -q tests/test_filter.py          # toy corpus, metrics, and — once data.py has run —
                                         # the real corpus: catch >= 80%, false positives <= 0.5%
-python evaluate.py                      # your report card
+python evaluate.py                      # the report card for your filter
 ```
 
 You should see roughly this (the exact numbers can shift slightly with the corpus download):
@@ -632,11 +649,13 @@ list-delivered spam, gives about 86%.
 
 ## Stage 6 — Experiments: what the independence assumption costs, and what the knobs do
 
-This is the actual lesson. Add a `stage6()` to `evaluate.py` and run each experiment.
+This is the actual lesson. `python evaluate.py --experiments` runs all three experiments
+on your filter and saves two plots, `scores.png` and `tradeoff.png`. Before each result,
+predict what you'll see.
 
-**(a) Where do the scores land?** Plot a histogram of `f.score(x)` over the test set, ham
-and spam in different colours, with a log-scale y axis. Count how many scores fall between
-0.01 and 0.99.
+**(a) Where do the scores land?** `scores.png` is a histogram of `f.score(x)` over the test
+set, ham and spam in different colours, on a log-scale y axis. The script also counts how
+many scores fall between 0.01 and 0.99.
 
 ![score histogram](docs/target_scores.png)
 
@@ -645,7 +664,8 @@ proves nothing, since a perfect filter would pile up there too. So test whether 
 are *honest*.
 
 **Try it.** About 1,350 test messages score below 0.01. If those scores were honest
-probabilities, at most 1% of them, about 13, would be spam. Count the spam among them.
+probabilities, at most 1% of them, about 13, would be spam. How many do you expect? The
+script prints the count.
 
 <details><summary>Answer</summary>
 
@@ -660,9 +680,9 @@ is a Nigerian-money scam). The formula multiplies them as four independent piece
 evidence, so the same evidence is counted four times. The score is a good *ranking* but not
 an honest probability.
 
-**(b) The threshold barely matters; the doubling is the real knob.** Re-grade with
-threshold 0.5, 0.9, 0.99. Then hold the threshold at 0.9 and refit with `double` =
-1, 1.5, 2, 3, 4. You should see roughly:
+**(b) The threshold barely matters; the doubling is the real knob.** The script re-grades with
+threshold 0.5, 0.9 and 0.99, then holds the threshold at 0.9 and refits with `double` =
+1, 1.5, 2, 3, 4. Which do you expect to matter more? You should see roughly:
 
 | | catch rate | false positives |
 |---|---|---|
@@ -692,13 +712,13 @@ more: a ham word seen 3 or 4 times now passes the `min_count` cutoff and turns f
 better than Graham's 2: more spam caught, still no false positives. But 0 in 1,296 only
 bounds the rate at about 0.23% (Stage 5), so tuning against so few errors is guesswork.
 
-**(c) Take each fudge away.** Refit with one change at a time:
+**(c) Take each fudge away.** The script refits with one change at a time:
 
 | variant | catch rate | false positives | what it shows |
 |---|---|---|---|
 | Graham (all on) | 86.4% | 0 | the baseline |
-| no clamps (`lo=1e-6, hi=1-1e-6`) | 86.8% | 0 | within noise here |
-| `min_count=1` | 90.3% | 2 | rare words are noisy evidence: more caught, but real mail lost |
+| no clamps (`lo=1e-6, hi=1-1e-6`) | 86.8% | 0 | within the ±1.5-point typical error |
+| `min_count=1` | 90.3% | 2 | rare words' estimates are unreliable (Stage 3): more caught, but real mail lost |
 | `unknown=0.5` | 86.4% | 0 | unknowns (distance 0.1) rarely make the top 15 |
 | `n_interesting=5` | 89.2% | 2 | fewer clues, each more decisive |
 | all tokens (`n_interesting=10**9`) | 73.4% | 0 | small biases pile up (below) |
@@ -718,7 +738,7 @@ Use `rate_sd` to judge each difference. It's ±1.5 points on the catch rate, so 
 (+0.4) is indistinguishable from the baseline. "All tokens" is 13 points worse. Treat its
 73.4% as exact for a moment: the baseline would then have to be off by 13/1.5 ≈ 9 of its own
 SDs, which Chebyshev's bound (Stage 5) allows at most 1/81 ≈ 1.2% of the time. That ignores
-the second rate's own noise; Module 14 handles both at once.
+the second rate's own typical error; Module 14 handles both at once.
 
 ---
 
@@ -757,13 +777,14 @@ Put your own report card and the Stage 6 tables in the README.
    `python -m spamfilter classify message.eml`.
 6. **Same machine, different text.** Naive Bayes doesn't care that the text is email.
    Label financial-news headlines by the next day's move (up/down) and train the same
-   filter. The Stage 5 statistics will tell you whether its edge is real or noise.
+   filter. The Stage 5 statistics will tell you whether its edge is skill or luck (Module 3,
+   beat 10's question about a strategy's win record).
 
 ## How the code maps to the math
 
 | code | math | from the course |
 |---|---|---|
-| `bad[w] / nbad` | estimate of P(w \| spam); SD √(q(1−q)/n) | binomial, E[aX] and Var(aX), √n law (Module 3, beats 4, 5, 9, 10) |
+| `bad[w] / nbad` | estimate of P(w \| spam); SD √(q(1−q)/n) | the precision of an estimated rate (Module 3, beat 14) |
 | `rb / (rg + rb)` | P(spam \| w) with equal priors | Bayes + total probability (Module 2, beats 4–5) |
 | `p / (1 − p)` | the token's likelihood ratio | odds ↔ probability (Module 2, beat 7) |
 | `g = 2·good[w]` | every LR halved | bias against false positives |
@@ -771,5 +792,5 @@ Put your own report card and the Stage 6 tables in the README.
 | `Σ ln(p/(1−p))` | total evidence L = log posterior odds | log-odds add (Module 2, beat 8) |
 | `1/(1 + e^(−L))` | back from log-odds to a probability | P = O/(1+O) (Module 2, beat 7) |
 | `tp/(tp+fp)` | P(spam \| flagged) | Bayes with a base rate (Module 2, beat 5) |
-| `√(c(1−c)/n)` | SD of a measured rate | Module 3, beats 5 and 10 |
+| `√(c(1−c)/n)` | SD of a measured rate | Module 3, beat 14, with the measured rate plugged in |
 | `1 − α^(1/n) ≈ 3/n` | largest rate consistent with 0 errors | P(none) = (1−r)ⁿ (Module 2, beat 10), 1−x ≈ e⁻ˣ (Module 1, beat 12) |
