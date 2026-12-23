@@ -15,20 +15,16 @@ about 6,000 real emails from 2002.
 
 | | |
 |---|---|
-| spam caught | **86.4%** ± 1.5 (465 of 538) |
-| real mail flagged as spam | **0 of 1,296**: any true rate above ≈ 0.23% would rarely (< 5%) give zero (rule of three) |
+| spam caught | **86.4%** (465 of 538) |
+| real mail flagged as spam | **0 of 1,296** |
 | training | ~1 s on 4,212 messages, ~26,600 tokens with a probability |
 
-What the hand-tuned parts do (same test set):
+What the doubling of ham counts does (same test set):
 
 | variant | spam caught | false positives |
 |---|---|---|
 | Graham's filter | 86.4% | 0 |
 | ham counts not doubled | 94.6% | 3 |
-| rare tokens not skipped | 90.3% | 2 |
-| every token, not the top 15 | 73.4% | 0 |
-| every token, without the doubling or the 0.4 | 96.7% | 11 |
-| body only, no headers | 81.6% | 0 |
 
 ## Quickstart
 
@@ -39,7 +35,7 @@ pip install -r requirements.txt
 
 python data.py        # download the corpus (~8 MB) into data/
 pytest -q             # unit tests per stage + a test on the real corpus
-python evaluate.py    # train, grade, and run the experiments
+python evaluate.py    # train and grade (add --experiments for the Stage 6 experiments)
 ```
 
 ## What's inside
@@ -48,27 +44,29 @@ python evaluate.py    # train, grade, and run the experiments
 |------|------------|
 | `spamfilter/tokenizer.py` | Graham's 2002 tokenizer |
 | `spamfilter/bayes.py` | counts → token probabilities → log-odds combining → `SpamFilter` |
-| `spamfilter/metrics.py` | confusion counts, catch / false-positive rates, their error bars |
-| `data.py` | download, MIME-decode and split the SpamAssassin corpus |
-| `evaluate.py` | the report card and the experiments |
-| `tests/` | pytest suite, grouped by build stage |
+| `spamfilter/metrics.py` | confusion counts, catch and false-positive rates (provided) |
+| `data.py` | download, MIME-decode and split the SpamAssassin corpus (provided) |
+| `evaluate.py` | the report card and the experiments (provided) |
+| `tests/` | pytest suite, grouped by build stage (provided) |
 | `GUIDE.md` | **the step-by-step build guide — start here** |
 | `SOLUTION/` | reference implementation (peek only if stuck) |
 
 ## The point
 
-A "Bayesian filter" is the odds form of Bayes' theorem run thousands of times. Each token's
-probability p is its likelihood ratio p/(1 − p) in disguise. If the tokens are conditionally
-independent given spam/ham, their likelihood ratios multiply, so their logs add:
-**the filter's verdict is a sum of evidence**. The assumption is false (scam words travel in
-packs), so the scores come out wildly overconfident: 98.6% of test messages score below
-0.01 or above 0.99. That's why the 0.9 threshold barely matters, and why Graham's real
-control knob is the doubling of ham counts, which halves every token's likelihood ratio.
+A "Bayesian filter" is the odds form of Bayes' theorem run thousands of times. Graham fixes
+the prior at 50/50, so each token's probability p is its likelihood ratio p/(1 − p) in
+disguise. If the tokens are conditionally independent given spam/ham, their likelihood
+ratios multiply, so their logs add: **the filter's verdict is a sum of evidence**. The
+assumption is false (eight German words are one fact, "this is in German", counted eight
+times), so the scores come out wildly overconfident: plain naive Bayes puts 1,279 test
+messages below a 1-in-10¹⁰ chance of spam, and 7 of them are spam. That's why the 0.9
+threshold barely matters, and why Graham's real control knob is the doubling of ham counts,
+which halves every token's likelihood ratio.
 
 ## Credits
 
 Algorithm: Paul Graham, *A Plan for Spam* (2002) and *Better Bayesian Filtering* (2003).
-Data: the SpamAssassin public corpus (Justin Mason, 2002). Built as the Module 3 capstone of a
+Data: the SpamAssassin public corpus (Justin Mason, 2002). Built as the Bayes capstone (Module 2) of a
 self-study [probability course](https://petrycz.github.io/Probability/), with a test suite and a
 guided build.
 

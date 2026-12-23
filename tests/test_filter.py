@@ -2,7 +2,7 @@
 import random
 import pytest
 from spamfilter.bayes import SpamFilter
-from spamfilter.metrics import confusion, rates, rate_sd, zero_error_bound
+from spamfilter.metrics import confusion, rates
 
 SPAMMY = "free money winner viagra cash offer click unsubscribe guaranteed $$$".split()
 HAMMY = "meeting lunch patch commit review thanks agenda kernel draft notes".split()
@@ -48,18 +48,6 @@ def test_confusion_and_rates():
     r = rates(cm)
     assert r["catch_rate"] == pytest.approx(2 / 3)
     assert r["fp_rate"] == pytest.approx(1 / 2)
-    assert r["precision"] == pytest.approx(2 / 3)
-
-
-def test_rate_sd():
-    assert rate_sd(0.5, 100) == pytest.approx(0.05)
-    assert rate_sd(0.9, 400) == pytest.approx(0.015)
-
-
-def test_zero_error_bound():
-    r = zero_error_bound(1000)
-    assert (1 - r) ** 1000 == pytest.approx(0.05), "at this rate, 0 errors in 1000 happens 5% of the time"
-    assert r == pytest.approx(3 / 1000, rel=0.01), "the rule of three: about 3/n"
 
 
 def test_real_corpus():

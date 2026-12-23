@@ -54,7 +54,7 @@ def token_prob(word, good, bad, ngood, nbad, *, double=2, min_count=5, lo=0.01, 
 
     b  = min(1, bad.get(word, 0)/nbad)
     g = min(1, newgood/ngood)
-    p = max(min(0.99, b/(b+g)), 0.01)
+    p = max(min(hi, b/(b+g)), lo)
     return p
 
 def build_table(good, bad, ngood, nbad, **knobs):
@@ -66,7 +66,7 @@ def build_table(good, bad, ngood, nbad, **knobs):
     print("good and bad keys:", goodkeys, badkeys, good, bad)
     allkeys = goodkeys+badkeys
     for w in allkeys:
-        prob = token_prob(w, good, bad, ngood, nbad)
+        prob = token_prob(w, good, bad, ngood, nbad, **knobs)
         if prob:
             probs[w] = prob
 
@@ -93,11 +93,14 @@ def most_interesting(tokens, table, n=15, unknown=UNKNOWN):
     (token, p) pairs, farthest first; ties broken alphabetically by token. A token missing
     from the table gets `unknown`. (n=10**9 means "every token".)"""
     print("tokens and table:", tokens, table)
+    newtable = {}
     for t in tokens:
         if not t in table:
-            table[t] = 0.4
+            newtable[t] = 0.4
+        else:
+            newtable[t] = table[t]
 
-    sorted_by_val = dict(sorted(table.items(), key=lambda item: abs(item[1]-0.5), reverse = True))
+    sorted_by_val = dict(sorted(newtable.items(), key=lambda item: abs(item[1]-0.5), reverse = True))
     print("sorted by val:", sorted_by_val)
     res = list(sorted_by_val.items())[:n]
     print('res:', res)
